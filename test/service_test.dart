@@ -240,5 +240,106 @@ void main() {
       expect(response.statusCode, equals(200));
       expect(response.data, equals('"User user123: hello"'));
     });
+
+    test('enforces maxNestingDepth', () async {
+      final nestedSer = Serializers.iterable(
+        Serializers.iterable(Serializers.int32),
+      );
+      final deepSer = Serializers.iterable(nestedSer);
+      final nestedMethod = Method<Iterable<Iterable<int>>, int>(
+        'Nested',
+        70001,
+        nestedSer,
+        Serializers.int32,
+        '',
+      );
+      final deepMethod = Method<Iterable<Iterable<Iterable<int>>>, int>(
+        'Deep',
+        70002,
+        deepSer,
+        Serializers.int32,
+        '',
+      );
+
+      final service = Service<void>();
+      service.options.maxNestingDepth = 2;
+      service.addMethod(nestedMethod, (req, _) async => req.length);
+      service.addMethod(deepMethod, (req, _) async => req.length);
+
+      // At limit (depth 2)
+      final okColon = await service.handleRequest(
+        'Nested:70001:dense:[[1,2]]',
+        null,
+      );
+      expect(okColon.statusCode, equals(200));
+      expect(okColon.data, equals('1'));
+
+      final okJson = await service.handleRequest(
+        '{"method":"Nested","request":[[1,2]]}',
+        null,
+      );
+      expect(okJson.statusCode, equals(200));
+      expect(okJson.data, equals('1'));
+
+      // Above limit (depth 3)
+      final badColon = await service.handleRequest(
+        'Deep:70002:dense:[[[1]]]',
+        null,
+      );
+      expect(badColon.statusCode, equals(400));
+
+      final badJson = await service.handleRequest(
+        '{"method":"Deep","request":[[[1]]]}',
+        null,
+      );
+      expect(badJson.statusCode, equals(400));
+    });
+
+    test('exposeSchema option controls list and studio endpoints', () async {
+      final echoMethod = Method<String, String>(
+        'Echo',
+        70101,
+        Serializers.string,
+        Serializers.string,
+        'Echoes string',
+      );
+
+      // Default (exposeSchema = true): list, studio, and empty query return 200
+      final defaultService = Service<void>();
+      expect(defaultService.options.exposeSchema, isTrue);
+      defaultService.addMethod(echoMethod, (req, _) async => req);
+      expect(
+        (await defaultService.handleRequest('list', null)).statusCode,
+        equals(200),
+      );
+      expect(
+        (await defaultService.handleRequest('studio', null)).statusCode,
+        equals(200),
+      );
+      expect(
+        (await defaultService.handleRequest('', null)).statusCode,
+        equals(200),
+      );
+
+      // Disabled (exposeSchema = false): list, studio, and empty query return 404
+      final privateService = Service<void>();
+      privateService.options.exposeSchema = false;
+      privateService.addMethod(echoMethod, (req, _) async => req);
+
+      for (final query in ['list', 'studio', '']) {
+        final resp = await privateService.handleRequest(query, null);
+        expect(resp.statusCode, equals(404));
+        expect(resp.contentType, equals('text/plain; charset=utf-8'));
+        expect(resp.data, equals('not found'));
+      }
+
+      // Normal RPC call still succeeds
+      final rpcResp = await privateService.handleRequest(
+        'Echo:70101:dense:"hi"',
+        null,
+      );
+      expect(rpcResp.statusCode, equals(200));
+      expect(rpcResp.data, equals('"hi"'));
+    });
   });
 }

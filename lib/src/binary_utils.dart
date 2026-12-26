@@ -44,14 +44,9 @@ class _ByteStream {
       case 6:
       case 7:
         {
-          try {
-            final result = _decodeSignedInt64(position);
-            position += 8;
-            return result;
-          } catch (_) {
-            position--;
-            rethrow;
-          }
+          final result = _byteData.getInt64(position, Endian.little);
+          position += 8;
+          return result;
         }
       case 3:
         return readByte() - 256;
@@ -84,19 +79,6 @@ class _ByteStream {
     }
   }
 
-  int _decodeSignedInt64(int offset) {
-    final low = _byteData.getUint32(offset, Endian.little);
-    final high = _byteData.getInt32(offset + 4, Endian.little);
-    final isOutsideJavaScriptSafeRange =
-        high > 0x1fffff || high < -0x200000 || (high == -0x200000 && low == 0);
-    if (identical(1, 1.0) && isOutsideJavaScriptSafeRange) {
-      throw UnsupportedError(
-        'Signed 64 bit value is outside the JavaScript exact integer range',
-      );
-    }
-    return high * 0x100000000 + low;
-  }
-
   void decodeUnused() {
     final wire = readByte() & 0xFF;
     if (wire < 232) {
@@ -126,6 +108,9 @@ class _ByteStream {
       case 13: // string, bytes
         {
           final length = decodeNumber().toInt();
+          if (length < 0 || length > bytes.length - position) {
+            throw RangeError('Invalid length in decodeUnused: $length');
+          }
           position += length;
           break;
         }
@@ -148,11 +133,21 @@ class _ByteStream {
       case 18: // array length==N
         {
           final length = decodeNumber().toInt();
+          if (length < 0 || length > bytes.length - position) {
+            throw RangeError('Invalid array length in decodeUnused: $length');
+          }
           for (int i = 0; i < length; ++i) {
             decodeUnused();
           }
           break;
         }
+      case 10:
+      case 12:
+      case 14:
+      case 23:
+        break;
+      default:
+        throw FormatException('Invalid wire tag in decodeUnused: $wire');
     }
   }
 }
