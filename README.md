@@ -1,3 +1,5 @@
+> This is a fork with two fixes for Dart. [FORK.md](FORK.md) says why it exists and how to update it.
+
 # Skir Dart Client
 
 Dart client library for skir serialization and RPC communication.
