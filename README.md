@@ -1,3 +1,5 @@
+> This is a fork with two fixes for Dart. [FORK.md](FORK.md) says why it exists and how to update it.
+
 # Skir for Dart & Flutter (`skir_client`)
 
 Runtime library for [**Skir**](https://skir.build) — a schema language and RPC protocol built as an alternative to Protocol Buffers and gRPC across **20 languages** (Dart, TypeScript, Python, Go, Rust, Java, Kotlin, Swift, C++, and 11 more).
